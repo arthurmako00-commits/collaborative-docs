@@ -29,6 +29,8 @@ export default function EditorPage() {
   const [doc, setDoc] = useState(() => id ? getDocument(id) : null);
   const [title, setTitle] = useState(doc?.title || '');
   const [saved, setSaved] = useState(true);
+  const [marginLeft, setMarginLeft] = useState(64);
+  const [marginRight, setMarginRight] = useState(64);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
 
   const editor = useEditor({
