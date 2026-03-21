@@ -204,6 +204,22 @@
   cursor: col-resize;
 }
 
+/* Row resize handle (vertical) */
+.row-resize-handle {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: row-resize;
+  background: transparent;
+  z-index: 10;
+}
+
+.row-resize-handle:hover {
+  background: hsl(var(--primary) / 0.25);
+}
+
 /* Selected cell highlight */
 .tiptap table .selectedCell::after {
   content: "";
