@@ -18,7 +18,7 @@ import TableHeader from '@tiptap/extension-table-header';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import CharacterCount from '@tiptap/extension-character-count';
-import { ArrowLeft, Check, FileText } from 'lucide-react';
+import { ArrowLeft, Check, ChevronUp, ChevronDown, FileText } from 'lucide-react';
 import EditorToolbar from '@/components/EditorToolbar';
 import EditorRuler from '@/components/EditorRuler';
 import EditorPageSheet, { PageMargins } from '@/components/EditorPageSheet';
@@ -47,6 +47,7 @@ export default function EditorPage() {
   const [pageCount, setPageCount] = useState(1);
   const [activePage, setActivePage] = useState(0);
   const [pageMargins, setPageMargins] = useState<PageMargins[]>([{ ...DEFAULT_MARGIN }]);
+  const [ribbonOpen, setRibbonOpen] = useState(true);
 
   const pagesContainerRef = useRef<HTMLDivElement>(null);
   const activePageViewportRef = useRef<HTMLDivElement>(null);
@@ -334,7 +335,16 @@ export default function EditorPage() {
             )}
           </div>
         </div>
-        <EditorToolbar editor={editor} />
+        <div className="relative">
+          {ribbonOpen && <EditorToolbar editor={editor} />}
+          <button
+            onClick={() => setRibbonOpen(p => !p)}
+            className="absolute -bottom-3 right-3 z-30 w-6 h-6 rounded-full bg-card border border-border shadow-sm flex items-center justify-center hover:bg-muted transition-colors active:scale-95"
+            title={ribbonOpen ? 'Réduire le ruban' : 'Afficher le ruban'}
+          >
+            {ribbonOpen ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" /> : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />}
+          </button>
+        </div>
       </header>
 
       {/* Horizontal ruler — linked to active page */}
