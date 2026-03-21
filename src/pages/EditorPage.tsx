@@ -260,49 +260,49 @@ export default function EditorPage() {
   const charCount = editor?.storage.characterCount?.characters() ?? 0;
   const activeMargins = pageMargins[activePage] || DEFAULT_MARGIN;
 
-  const updateActiveMargins = useCallback((updater: (current: PageMargins) => PageMargins) => {
+  const updateActiveMargins = (updater: (current: PageMargins) => PageMargins) => {
     setPageMargins(prev => {
       const next = [...prev];
       const current = next[activePage] || { ...DEFAULT_MARGIN };
       next[activePage] = updater(current);
       return next;
     });
-  }, [activePage]);
+  };
 
-  const handleMarginLeftChange = useCallback((px: number) => {
+  const handleMarginLeftChange = (px: number) => {
     updateActiveMargins(current => {
       const max = PAGE_WIDTH - current.right - MIN_CONTENT_WIDTH;
       return { ...current, left: Math.max(MIN_MARGIN, Math.min(max, px)) };
     });
-  }, [updateActiveMargins]);
+  };
 
-  const handleMarginRightChange = useCallback((px: number) => {
+  const handleMarginRightChange = (px: number) => {
     updateActiveMargins(current => {
       const max = PAGE_WIDTH - current.left - MIN_CONTENT_WIDTH;
       return { ...current, right: Math.max(MIN_MARGIN, Math.min(max, px)) };
     });
-  }, [updateActiveMargins]);
+  };
 
-  const handleMarginTopChange = useCallback((px: number) => {
+  const handleMarginTopChange = (px: number) => {
     updateActiveMargins(current => {
       const max = PAGE_HEIGHT - current.bottom - MIN_CONTENT_HEIGHT;
       return { ...current, top: Math.max(MIN_MARGIN, Math.min(max, px)) };
     });
-  }, [updateActiveMargins]);
+  };
 
-  const handleMarginBottomChange = useCallback((px: number) => {
+  const handleMarginBottomChange = (px: number) => {
     updateActiveMargins(current => {
       const max = PAGE_HEIGHT - current.top - MIN_CONTENT_HEIGHT;
       return { ...current, bottom: Math.max(MIN_MARGIN, Math.min(max, px)) };
     });
-  }, [updateActiveMargins]);
+  };
 
-  const handleActivatePage = useCallback((index: number) => {
+  const handleActivatePage = (index: number) => {
     setActivePage(index);
     requestAnimationFrame(() => {
       editor?.commands.focus();
     });
-  }, [editor]);
+  };
 
   return (
     <div className="min-h-screen bg-muted/30 flex flex-col">
