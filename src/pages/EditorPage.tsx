@@ -20,7 +20,7 @@ import TaskItem from '@tiptap/extension-task-item';
 import CharacterCount from '@tiptap/extension-character-count';
 import { ArrowLeft, Check, FileText } from 'lucide-react';
 import EditorToolbar from '@/components/EditorToolbar';
-import EditorRuler from '@/components/EditorRuler';
+import PageView from '@/components/PageView';
 import { getDocument, updateDocument } from '@/lib/documents';
 
 export default function EditorPage() {
