@@ -204,20 +204,21 @@
   cursor: col-resize;
 }
 
-/* Row resize handle (vertical) */
+/* Row resize handle (vertical / hauteur) */
 .row-resize-handle {
   position: absolute;
-  bottom: 0;
+  bottom: -3px;
   left: 0;
   right: 0;
-  height: 6px;
+  height: 8px;
   cursor: row-resize;
   background: transparent;
-  z-index: 10;
+  z-index: 20;
+  user-select: none;
 }
 
 .row-resize-handle:hover {
-  background: hsl(var(--primary) / 0.25);
+  background: hsl(var(--primary) / 0.3);
 }
 
 /* Selected cell highlight */
