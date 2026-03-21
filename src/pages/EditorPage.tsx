@@ -72,16 +72,21 @@ export default function EditorPage() {
     },
   });
 
-  // Vertical row resize handles via MutationObserver
+  // Vertical row resize handles
   useEffect(() => {
     if (!editor) return;
 
+    let rafId: number;
+
     const addHandlesToCell = (el: HTMLElement) => {
-      if (el.querySelector('.row-resize-handle')) return;
+      // Skip if already has a handle
+      if (el.dataset.hasRowHandle === '1') return;
+      el.dataset.hasRowHandle = '1';
       el.style.position = 'relative';
 
       const handle = document.createElement('div');
       handle.className = 'row-resize-handle';
+      handle.contentEditable = 'false';
       handle.addEventListener('mousedown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -105,25 +110,33 @@ export default function EditorPage() {
     };
 
     const scanAndAdd = () => {
-      const editorEl = editor.view.dom;
-      editorEl.querySelectorAll('td, th').forEach((cell) => {
-        addHandlesToCell(cell as HTMLElement);
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const editorDom = editor.view?.dom;
+        if (!editorDom) return;
+        editorDom.querySelectorAll('td, th').forEach((cell) => {
+          addHandlesToCell(cell as HTMLElement);
+        });
       });
     };
 
-    // Use MutationObserver to catch table insertions
-    const observer = new MutationObserver(() => {
-      scanAndAdd();
-    });
+    // MutationObserver to detect new table cells
+    const observer = new MutationObserver(scanAndAdd);
+    const editorDom = editor.view?.dom;
+    if (editorDom) {
+      observer.observe(editorDom, { childList: true, subtree: true });
+    }
 
-    const editorEl = editor.view.dom;
-    observer.observe(editorEl, { childList: true, subtree: true });
+    // Also listen to editor events as fallback
+    editor.on('update', scanAndAdd);
 
-    // Initial scan
-    scanAndAdd();
+    // Initial scan with delay
+    setTimeout(scanAndAdd, 300);
 
     return () => {
+      cancelAnimationFrame(rafId);
       observer.disconnect();
+      editor.off('update', scanAndAdd);
     };
   }, [editor]);
 
