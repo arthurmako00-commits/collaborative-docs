@@ -44,8 +44,16 @@ export default function EditorPage() {
       Image,
       Table.configure({ resizable: true }),
       TableRow,
-      TableCell,
-      TableHeader,
+      TableCell.configure({
+        HTMLAttributes: {
+          style: 'min-height: 40px; position: relative;',
+        },
+      }),
+      TableHeader.configure({
+        HTMLAttributes: {
+          style: 'min-height: 40px; position: relative;',
+        },
+      }),
       TaskList,
       TaskItem.configure({ nested: true }),
       CharacterCount,
@@ -63,6 +71,41 @@ export default function EditorPage() {
       }, 500);
     },
   });
+
+  // Vertical row resize handles
+  useEffect(() => {
+    if (!editor) return;
+    const addHandles = () => {
+      document.querySelectorAll('.tiptap td, .tiptap th').forEach(cell => {
+        if (cell.querySelector('.row-resize-handle')) return;
+        const handle = document.createElement('div');
+        handle.className = 'row-resize-handle';
+        handle.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          const startY = e.clientY;
+          const el = cell as HTMLElement;
+          const startHeight = el.offsetHeight;
+          const onMouseMove = (ev: MouseEvent) => {
+            const newHeight = Math.max(40, startHeight + (ev.clientY - startY));
+            el.style.height = newHeight + 'px';
+          };
+          const onMouseUp = () => {
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+          };
+          document.addEventListener('mousemove', onMouseMove);
+          document.addEventListener('mouseup', onMouseUp);
+        });
+        cell.appendChild(handle);
+      });
+    };
+    editor.on('update', addHandles);
+    editor.on('create', addHandles);
+    return () => {
+      editor.off('update', addHandles);
+      editor.off('create', addHandles);
+    };
+  }, [editor]);
 
   const saveTitle = useCallback(() => {
     if (id && title.trim()) {
