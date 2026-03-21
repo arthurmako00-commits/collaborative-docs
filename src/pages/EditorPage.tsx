@@ -192,9 +192,16 @@ export default function EditorPage() {
       </header>
 
       {/* Horizontal ruler */}
-      <div className="flex justify-center bg-background">
-        <div className="w-full max-w-[816px] relative">
-          <EditorRuler orientation="horizontal" length={816} />
+      <div className="flex justify-center bg-background sticky top-[auto] z-10">
+        <div className="w-full max-w-[816px] relative" style={{ paddingLeft: 0 }}>
+          <EditorRuler
+            orientation="horizontal"
+            length={816}
+            marginLeft={marginLeft}
+            marginRight={marginRight}
+            onMarginLeftChange={setMarginLeft}
+            onMarginRightChange={setMarginRight}
+          />
         </div>
       </div>
 
@@ -206,8 +213,8 @@ export default function EditorPage() {
             <EditorRuler orientation="vertical" length={1056} />
           </div>
           <div
-            className="w-full max-w-[816px] min-h-[1056px] bg-card shadow-[0_1px_3px_hsl(var(--doc-shadow)/0.3),0_4px_12px_hsl(var(--doc-shadow)/0.15)] rounded-sm px-16 py-12 animate-scale-in"
-            style={{ width: 816 }}
+            className="w-full max-w-[816px] min-h-[1056px] bg-card shadow-[0_1px_3px_hsl(var(--doc-shadow)/0.3),0_4px_12px_hsl(var(--doc-shadow)/0.15)] rounded-sm py-12 animate-scale-in transition-[padding] duration-100"
+            style={{ width: 816, paddingLeft: marginLeft, paddingRight: marginRight }}
           >
             <EditorContent editor={editor} className="tiptap" />
           </div>
