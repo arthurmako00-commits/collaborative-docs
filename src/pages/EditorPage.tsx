@@ -72,57 +72,58 @@ export default function EditorPage() {
     },
   });
 
-  // Vertical row resize handles
+  // Vertical row resize handles via MutationObserver
   useEffect(() => {
     if (!editor) return;
 
-    const addHandles = () => {
-      // Small delay to let DOM render
-      requestAnimationFrame(() => {
-        document.querySelectorAll('.tiptap td, .tiptap th').forEach(cell => {
-          const el = cell as HTMLElement;
-          // Remove old handles to avoid duplicates
-          el.querySelectorAll('.row-resize-handle').forEach(h => h.remove());
+    const addHandlesToCell = (el: HTMLElement) => {
+      if (el.querySelector('.row-resize-handle')) return;
+      el.style.position = 'relative';
 
-          const handle = document.createElement('div');
-          handle.className = 'row-resize-handle';
-          handle.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const startY = e.clientY;
-            const startHeight = el.offsetHeight;
+      const handle = document.createElement('div');
+      handle.className = 'row-resize-handle';
+      handle.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startY = e.clientY;
+        const startHeight = el.offsetHeight;
+        const row = el.parentElement;
+        const rowCells = row ? Array.from(row.children) as HTMLElement[] : [el];
 
-            // Apply to all cells in the same row
-            const row = el.parentElement;
-            const rowCells = row ? Array.from(row.children) as HTMLElement[] : [el];
+        const onMouseMove = (ev: MouseEvent) => {
+          const newHeight = Math.max(40, startHeight + (ev.clientY - startY));
+          rowCells.forEach(c => { c.style.height = newHeight + 'px'; });
+        };
+        const onMouseUp = () => {
+          document.removeEventListener('mousemove', onMouseMove);
+          document.removeEventListener('mouseup', onMouseUp);
+        };
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+      });
+      el.appendChild(handle);
+    };
 
-            const onMouseMove = (ev: MouseEvent) => {
-              const newHeight = Math.max(40, startHeight + (ev.clientY - startY));
-              rowCells.forEach(c => {
-                c.style.height = newHeight + 'px';
-              });
-            };
-            const onMouseUp = () => {
-              document.removeEventListener('mousemove', onMouseMove);
-              document.removeEventListener('mouseup', onMouseUp);
-            };
-            document.addEventListener('mousemove', onMouseMove);
-            document.addEventListener('mouseup', onMouseUp);
-          });
-          el.appendChild(handle);
-        });
+    const scanAndAdd = () => {
+      const editorEl = editor.view.dom;
+      editorEl.querySelectorAll('td, th').forEach((cell) => {
+        addHandlesToCell(cell as HTMLElement);
       });
     };
 
-    // Run on all relevant events
-    editor.on('update', addHandles);
-    editor.on('transaction', addHandles);
-    // Initial run
-    setTimeout(addHandles, 200);
+    // Use MutationObserver to catch table insertions
+    const observer = new MutationObserver(() => {
+      scanAndAdd();
+    });
+
+    const editorEl = editor.view.dom;
+    observer.observe(editorEl, { childList: true, subtree: true });
+
+    // Initial scan
+    scanAndAdd();
 
     return () => {
-      editor.off('update', addHandles);
-      editor.off('transaction', addHandles);
+      observer.disconnect();
     };
   }, [editor]);
 
