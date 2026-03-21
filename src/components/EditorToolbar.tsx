@@ -45,6 +45,8 @@ export default function EditorToolbar({ editor }: Props) {
 
   if (!editor) return null;
 
+  const iconSize = 16;
+
   return (
     <div className="flex items-center gap-0.5 px-3 py-1.5 bg-[hsl(var(--toolbar-bg))] border-b border-border/60 flex-wrap sticky top-0 z-10">
       {/* Undo/Redo */}
