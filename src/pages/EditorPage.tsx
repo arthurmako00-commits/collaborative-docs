@@ -39,6 +39,7 @@ export default function EditorPage() {
       Highlight.configure({ multicolor: true }),
       Color,
       TextStyle,
+      FontFamily,
       Link.configure({ openOnClick: false }),
       Image,
       Table.configure({ resizable: true }),
