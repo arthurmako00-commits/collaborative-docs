@@ -2,10 +2,10 @@ import { Editor } from '@tiptap/react';
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Code, Quote, List, ListOrdered,
   AlignLeft, AlignCenter, AlignRight, AlignJustify, Undo2, Redo2, Link as LinkIcon,
-  Image as ImageIcon, Table as TableIcon, Highlighter, CheckSquare, Minus, Type,
-  Scissors, ClipboardCopy, ClipboardPaste, Search, Settings2, Superscript, Subscript,
+  Image as ImageIcon, Table as TableIcon, Highlighter, CheckSquare, Minus,
+  Scissors, ClipboardCopy, ClipboardPaste, Search, ChevronDown,
 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useRef, useEffect } from 'react';
 
 interface Props {
   editor: Editor | null;
@@ -13,6 +13,37 @@ interface Props {
 
 const TABS = ['Fichier', 'Accueil', 'Insertion', 'Mise en page', 'Révision', 'Affichage'] as const;
 type Tab = typeof TABS[number];
+
+const FONT_LIST = [
+  { name: 'Arial', family: 'Arial, sans-serif' },
+  { name: 'Arial Black', family: '"Arial Black", sans-serif' },
+  { name: 'Arial Narrow', family: '"Arial Narrow", sans-serif' },
+  { name: 'Book Antiqua', family: '"Book Antiqua", serif' },
+  { name: 'Calibri', family: 'Calibri, sans-serif' },
+  { name: 'Cambria', family: 'Cambria, serif' },
+  { name: 'Candara', family: 'Candara, sans-serif' },
+  { name: 'Century Gothic', family: '"Century Gothic", sans-serif' },
+  { name: 'Comic Sans MS', family: '"Comic Sans MS", cursive' },
+  { name: 'Consolas', family: 'Consolas, monospace' },
+  { name: 'Constantia', family: 'Constantia, serif' },
+  { name: 'Corbel', family: 'Corbel, sans-serif' },
+  { name: 'Courier New', family: '"Courier New", monospace' },
+  { name: 'Franklin Gothic Medium', family: '"Franklin Gothic Medium", sans-serif' },
+  { name: 'Garamond', family: 'Garamond, serif' },
+  { name: 'Georgia', family: 'Georgia, serif' },
+  { name: 'Impact', family: 'Impact, sans-serif' },
+  { name: 'Inter', family: 'Inter, sans-serif' },
+  { name: 'Lucida Console', family: '"Lucida Console", monospace' },
+  { name: 'Lucida Sans', family: '"Lucida Sans", sans-serif' },
+  { name: 'Palatino Linotype', family: '"Palatino Linotype", serif' },
+  { name: 'Segoe UI', family: '"Segoe UI", sans-serif' },
+  { name: 'Tahoma', family: 'Tahoma, sans-serif' },
+  { name: 'Times New Roman', family: '"Times New Roman", serif' },
+  { name: 'Trebuchet MS', family: '"Trebuchet MS", sans-serif' },
+  { name: 'Verdana', family: 'Verdana, sans-serif' },
+];
+
+const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 
 function ToolBtn({ active, onClick, children, title, className = '' }: { active?: boolean; onClick: () => void; children: React.ReactNode; title: string; className?: string }) {
   return (
@@ -42,6 +73,123 @@ function StyleBtn({ active, onClick, label, className = '' }: { active?: boolean
     >
       {label}
     </button>
+  );
+}
+
+function FontPicker({ editor }: { editor: Editor }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const currentFont = editor.getAttributes('textStyle').fontFamily || 'Arial';
+  const currentFontName = FONT_LIST.find(f => f.family === currentFont)?.name || currentFont.replace(/"/g, '');
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  useEffect(() => {
+    if (open && inputRef.current) inputRef.current.focus();
+  }, [open]);
+
+  const filtered = FONT_LIST.filter(f => f.name.toLowerCase().includes(search.toLowerCase()));
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => { setOpen(!open); setSearch(''); }}
+        className="flex items-center gap-1 h-7 px-2 text-xs bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded hover:border-[hsl(var(--primary)/0.5)] w-[140px] outline-none"
+      >
+        <span className="truncate flex-1 text-left" style={{ fontFamily: currentFont }}>{currentFontName}</span>
+        <ChevronDown size={12} className="shrink-0 text-[hsl(var(--muted-foreground))]" />
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 mt-1 w-[240px] bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-md shadow-lg z-50 max-h-[360px] flex flex-col">
+          <div className="p-1.5 border-b border-[hsl(var(--border))]">
+            <input
+              ref={inputRef}
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Rechercher une police…"
+              className="w-full h-6 px-2 text-xs bg-[hsl(var(--background))] border border-[hsl(var(--border))] rounded outline-none focus:border-[hsl(var(--primary))]"
+            />
+          </div>
+          <div className="overflow-y-auto flex-1 py-1">
+            {filtered.map(font => (
+              <button
+                key={font.name}
+                onClick={() => {
+                  editor.chain().focus().setFontFamily(font.family).run();
+                  setOpen(false);
+                }}
+                className={`w-full text-left px-3 py-1.5 text-sm hover:bg-[hsl(var(--accent))] transition-colors ${
+                  currentFont === font.family ? 'bg-[hsl(var(--accent))] text-[hsl(var(--primary))]' : 'text-[hsl(var(--foreground))]'
+                }`}
+                style={{ fontFamily: font.family }}
+              >
+                {font.name}
+              </button>
+            ))}
+            {filtered.length === 0 && (
+              <div className="px-3 py-2 text-xs text-[hsl(var(--muted-foreground))]">Aucune police trouvée</div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SizePicker({ editor }: { editor: Editor }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  const currentSize = editor.getAttributes('textStyle').fontSize;
+  const displaySize = currentSize ? parseInt(currentSize) : 12;
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-0.5 h-7 px-1.5 text-xs bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded hover:border-[hsl(var(--primary)/0.5)] w-[52px] outline-none"
+      >
+        <span className="flex-1 text-left">{displaySize}</span>
+        <ChevronDown size={12} className="shrink-0 text-[hsl(var(--muted-foreground))]" />
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 mt-1 w-[52px] bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded-md shadow-lg z-50 max-h-[240px] overflow-y-auto py-1">
+          {FONT_SIZES.map(size => (
+            <button
+              key={size}
+              onClick={() => {
+                editor.chain().focus().setMark('textStyle', { fontSize: `${size}px` }).run();
+                setOpen(false);
+              }}
+              className={`w-full text-center px-1 py-1 text-xs hover:bg-[hsl(var(--accent))] transition-colors ${
+                displaySize === size ? 'bg-[hsl(var(--accent))] text-[hsl(var(--primary))]' : 'text-[hsl(var(--foreground))]'
+              }`}
+            >
+              {size}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -122,18 +270,8 @@ export default function EditorToolbar({ editor }: Props) {
           <div className="flex flex-col items-center">
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1">
-                <select className="h-6 text-xs bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded px-1 w-[100px] outline-none focus:border-[hsl(var(--primary))]">
-                  <option>Inter</option>
-                  <option>Arial</option>
-                  <option>Times New Roman</option>
-                  <option>Georgia</option>
-                  <option>Courier New</option>
-                </select>
-                <select className="h-6 text-xs bg-[hsl(var(--card))] border border-[hsl(var(--border))] rounded px-1 w-[48px] outline-none focus:border-[hsl(var(--primary))]">
-                  {[10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48].map(s => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
+                <FontPicker editor={editor} />
+                <SizePicker editor={editor} />
               </div>
               <div className="flex items-center gap-0">
                 <ToolBtn active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()} title="Gras"><Bold size={iconSize} /></ToolBtn>
@@ -141,7 +279,6 @@ export default function EditorToolbar({ editor }: Props) {
                 <ToolBtn active={editor.isActive('underline')} onClick={() => editor.chain().focus().toggleUnderline().run()} title="Souligné"><UnderlineIcon size={iconSize} /></ToolBtn>
                 <ToolBtn active={editor.isActive('strike')} onClick={() => editor.chain().focus().toggleStrike().run()} title="Barré"><Strikethrough size={iconSize} /></ToolBtn>
                 <ToolBtn active={editor.isActive('code')} onClick={() => editor.chain().focus().toggleCode().run()} title="Code"><Code size={iconSize} /></ToolBtn>
-                {/* Color picker */}
                 <div className="relative">
                   <input
                     type="color"
