@@ -1,0 +1,129 @@
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import Underline from '@tiptap/extension-underline';
+import TextAlign from '@tiptap/extension-text-align';
+import Placeholder from '@tiptap/extension-placeholder';
+import Highlight from '@tiptap/extension-highlight';
+import Color from '@tiptap/extension-color';
+import { TextStyle } from '@tiptap/extension-text-style';
+import Link from '@tiptap/extension-link';
+import Image from '@tiptap/extension-image';
+import { Table } from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableCell from '@tiptap/extension-table-cell';
+import TableHeader from '@tiptap/extension-table-header';
+import TaskList from '@tiptap/extension-task-list';
+import TaskItem from '@tiptap/extension-task-item';
+import CharacterCount from '@tiptap/extension-character-count';
+import { ArrowLeft, Check, FileText } from 'lucide-react';
+import EditorToolbar from '@/components/EditorToolbar';
+import { getDocument, updateDocument } from '@/lib/documents';
+
+export default function EditorPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [doc, setDoc] = useState(() => id ? getDocument(id) : null);
+  const [title, setTitle] = useState(doc?.title || '');
+  const [saved, setSaved] = useState(true);
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] } }),
+      Underline,
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      Placeholder.configure({ placeholder: 'Commencez à écrire…' }),
+      Highlight.configure({ multicolor: true }),
+      Color,
+      TextStyle,
+      Link.configure({ openOnClick: false }),
+      Image,
+      Table.configure({ resizable: true }),
+      TableRow,
+      TableCell,
+      TableHeader,
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      CharacterCount,
+    ],
+    content: doc?.content || '',
+    onUpdate: ({ editor }) => {
+      setSaved(false);
+      clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => {
+        if (id) {
+          const words = editor.storage.characterCount.words();
+          updateDocument(id, { content: editor.getHTML(), wordCount: words });
+          setSaved(true);
+        }
+      }, 500);
+    },
+  });
+
+  const saveTitle = useCallback(() => {
+    if (id && title.trim()) {
+      updateDocument(id, { title: title.trim() });
+    }
+  }, [id, title]);
+
+  useEffect(() => {
+    if (!doc) navigate('/', { replace: true });
+  }, [doc, navigate]);
+
+  if (!doc) return null;
+
+  const wordCount = editor?.storage.characterCount?.words() ?? 0;
+  const charCount = editor?.storage.characterCount?.characters() ?? 0;
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* Top bar */}
+      <header className="border-b border-border/60 bg-card sticky top-0 z-20">
+        <div className="flex items-center gap-3 px-4 py-2">
+          <button
+            onClick={() => navigate('/')}
+            className="p-1.5 rounded-md hover:bg-muted transition-colors active:scale-95"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center">
+            <FileText className="w-3.5 h-3.5 text-primary-foreground" />
+          </div>
+          <input
+            value={title}
+            onChange={e => { setTitle(e.target.value); setSaved(false); }}
+            onBlur={saveTitle}
+            onKeyDown={e => e.key === 'Enter' && (e.currentTarget.blur())}
+            className="text-base font-medium bg-transparent border-none outline-none flex-1 min-w-0"
+            placeholder="Titre du document"
+          />
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {saved ? (
+              <><Check className="w-3.5 h-3.5 text-green-500" /> Enregistré</>
+            ) : (
+              <span className="animate-pulse">Enregistrement…</span>
+            )}
+          </div>
+        </div>
+        <EditorToolbar editor={editor} />
+      </header>
+
+      {/* Editor area */}
+      <div className="flex-1 flex justify-center py-8 px-4">
+        <div
+          className="w-full max-w-[816px] min-h-[1056px] bg-card shadow-[0_1px_3px_hsl(var(--doc-shadow)/0.3),0_4px_12px_hsl(var(--doc-shadow)/0.15)] rounded-sm px-16 py-12 animate-scale-in"
+        >
+          <EditorContent editor={editor} className="tiptap" />
+        </div>
+      </div>
+
+      {/* Status bar */}
+      <footer className="border-t border-border/60 bg-card px-6 py-1.5 flex items-center justify-between text-xs text-muted-foreground">
+        <span>{wordCount} mots · {charCount} caractères</span>
+        <span>WriteSync</span>
+      </footer>
+    </div>
+  );
+}
