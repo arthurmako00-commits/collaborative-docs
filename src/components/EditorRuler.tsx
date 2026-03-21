@@ -4,38 +4,58 @@ interface EditorRulerProps {
   orientation: 'horizontal' | 'vertical';
   length: number;
   offset?: number;
-  /** Left margin in px (horizontal only) */
+  /** Horizontal only */
   marginLeft?: number;
-  /** Right margin in px (horizontal only) */
+  /** Horizontal only */
   marginRight?: number;
+  /** Vertical only */
+  marginTop?: number;
+  /** Vertical only */
+  marginBottom?: number;
   onMarginLeftChange?: (px: number) => void;
   onMarginRightChange?: (px: number) => void;
+  onMarginTopChange?: (px: number) => void;
+  onMarginBottomChange?: (px: number) => void;
 }
 
 const TICK_SMALL = 5;
 const TICK_MEDIUM = 10;
 const TICK_LARGE = 15;
 const CM_PX = 37.8;
-const HANDLE_W = 8;
 const MIN_MARGIN = 10;
+const MIN_CONTENT_SPAN = 120;
 const THICKNESS = 24;
+const DEFAULT_HORIZONTAL_MARGIN = 64;
+const DEFAULT_VERTICAL_MARGIN = 72;
+
+function token(name: string, fallback: string) {
+  if (typeof window === 'undefined') return fallback;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return raw ? `hsl(${raw})` : fallback;
+}
 
 export default function EditorRuler({
   orientation,
   length,
   offset = 0,
-  marginLeft = 64,
-  marginRight = 64,
+  marginLeft = DEFAULT_HORIZONTAL_MARGIN,
+  marginRight = DEFAULT_HORIZONTAL_MARGIN,
+  marginTop = DEFAULT_VERTICAL_MARGIN,
+  marginBottom = DEFAULT_VERTICAL_MARGIN,
   onMarginLeftChange,
   onMarginRightChange,
+  onMarginTopChange,
+  onMarginBottomChange,
 }: EditorRulerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const isHorizontal = orientation === 'horizontal';
-  const [hoveredHandle, setHoveredHandle] = useState<'left' | 'right' | null>(null);
-  const [dragging, setDragging] = useState<'left' | 'right' | null>(null);
+  const startMargin = isHorizontal ? marginLeft : marginTop;
+  const endMargin = isHorizontal ? marginRight : marginBottom;
+  const [hoveredHandle, setHoveredHandle] = useState<'start' | 'end' | null>(null);
+  const [dragging, setDragging] = useState<'start' | 'end' | null>(null);
   const [tooltipValue, setTooltipValue] = useState<number | null>(null);
-  const [tooltipX, setTooltipX] = useState(0);
+  const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
   // Draw the ruler canvas
   useEffect(() => {
@@ -57,18 +77,27 @@ export default function EditorRuler({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
+    const muted = token('--muted', 'hsl(220 14% 96%)');
+    const card = token('--card', 'hsl(0 0% 100%)');
+    const border = token('--border', 'hsl(220 13% 90%)');
+    const mutedForeground = token('--muted-foreground', 'hsl(220 10% 46%)');
+    const primary = token('--primary', 'hsl(215 60% 42%)');
+
     // Background
-    ctx.fillStyle = 'hsl(220, 14%, 96%)';
+    ctx.fillStyle = muted;
     ctx.fillRect(0, 0, w, h);
 
-    // Active area (between margins) — slightly lighter
+    // Active area (between margins)
     if (isHorizontal) {
-      ctx.fillStyle = 'hsl(0, 0%, 100%)';
-      ctx.fillRect(marginLeft, 0, length - marginLeft - marginRight, h);
+      ctx.fillStyle = card;
+      ctx.fillRect(startMargin, 0, length - startMargin - endMargin, h);
+    } else {
+      ctx.fillStyle = card;
+      ctx.fillRect(0, startMargin, w, length - startMargin - endMargin);
     }
 
     // Border
-    ctx.strokeStyle = 'hsl(220, 13%, 87%)';
+    ctx.strokeStyle = border;
     ctx.lineWidth = 0.5;
     if (isHorizontal) {
       ctx.beginPath();
@@ -83,8 +112,8 @@ export default function EditorRuler({
     }
 
     // Ticks
-    ctx.fillStyle = 'hsl(220, 10%, 46%)';
-    ctx.strokeStyle = 'hsl(220, 10%, 46%)';
+    ctx.fillStyle = mutedForeground;
+    ctx.strokeStyle = mutedForeground;
     ctx.lineWidth = 0.5;
     ctx.font = '9px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -151,50 +180,67 @@ export default function EditorRuler({
       }
     }
 
-    // Draw margin handles (horizontal only)
-    if (isHorizontal) {
-      const drawHandle = (x: number, which: 'left' | 'right') => {
-        const isActive = hoveredHandle === which || dragging === which;
-        ctx.save();
-        // Triangle handle
-        ctx.fillStyle = isActive ? 'hsl(215, 60%, 42%)' : 'hsl(220, 10%, 56%)';
-        ctx.beginPath();
+    const drawHandle = (pos: number, which: 'start' | 'end') => {
+      const isActive = hoveredHandle === which || dragging === which;
+      ctx.save();
+      ctx.fillStyle = isActive ? primary : mutedForeground;
+
+      if (isHorizontal) {
         const hw = 6;
-        ctx.moveTo(x, h);
-        ctx.lineTo(x - hw, h - 12);
-        ctx.lineTo(x + hw, h - 12);
+        ctx.beginPath();
+        ctx.moveTo(pos, h);
+        ctx.lineTo(pos - hw, h - 12);
+        ctx.lineTo(pos + hw, h - 12);
         ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      };
+      } else {
+        const hh = 6;
+        ctx.beginPath();
+        ctx.moveTo(w, pos);
+        ctx.lineTo(w - 12, pos - hh);
+        ctx.lineTo(w - 12, pos + hh);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.restore();
+    };
 
-      drawHandle(marginLeft, 'left');
-      drawHandle(length - marginRight, 'right');
+    if (isHorizontal || !isHorizontal) {
+      drawHandle(startMargin, 'start');
+      drawHandle(length - endMargin, 'end');
     }
-  }, [length, offset, isHorizontal, marginLeft, marginRight, hoveredHandle, dragging]);
+  }, [length, offset, isHorizontal, startMargin, endMargin, hoveredHandle, dragging]);
 
-  // Handle mouse interactions for horizontal ruler
-  const getHandleAtX = useCallback(
-    (clientX: number): 'left' | 'right' | null => {
-      if (!isHorizontal || !containerRef.current) return null;
+  // Handle mouse interactions
+  const getHandleAtCursor = useCallback(
+    (clientX: number, clientY: number): 'start' | 'end' | null => {
+      if (!containerRef.current) return null;
       const rect = containerRef.current.getBoundingClientRect();
       const x = clientX - rect.left;
-      const leftPos = marginLeft;
-      const rightPos = length - marginRight;
-      if (Math.abs(x - leftPos) < 10) return 'left';
-      if (Math.abs(x - rightPos) < 10) return 'right';
+      const y = clientY - rect.top;
+
+      if (isHorizontal) {
+        const leftPos = startMargin;
+        const rightPos = length - endMargin;
+        if (Math.abs(x - leftPos) < 10) return 'start';
+        if (Math.abs(x - rightPos) < 10) return 'end';
+        return null;
+      }
+
+      const topPos = startMargin;
+      const bottomPos = length - endMargin;
+      if (Math.abs(y - topPos) < 10) return 'start';
+      if (Math.abs(y - bottomPos) < 10) return 'end';
       return null;
     },
-    [isHorizontal, marginLeft, marginRight, length],
+    [isHorizontal, startMargin, endMargin, length],
   );
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent) => {
-      if (!isHorizontal) return;
       if (dragging) return; // handled by document listener
-      setHoveredHandle(getHandleAtX(e.clientX));
+      setHoveredHandle(getHandleAtCursor(e.clientX, e.clientY));
     },
-    [isHorizontal, dragging, getHandleAtX],
+    [dragging, getHandleAtCursor],
   );
 
   const handleMouseLeave = useCallback(() => {
@@ -206,30 +252,35 @@ export default function EditorRuler({
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
-      if (!isHorizontal || !containerRef.current) return;
-      const which = getHandleAtX(e.clientX);
+      if (!containerRef.current) return;
+      const which = getHandleAtCursor(e.clientX, e.clientY);
       if (!which) return;
       e.preventDefault();
       setDragging(which);
 
       const rect = containerRef.current.getBoundingClientRect();
-      const startX = e.clientX;
-      const startMargin = which === 'left' ? marginLeft : marginRight;
+      const startPointer = isHorizontal ? e.clientX : e.clientY;
+      const startValue = which === 'start' ? startMargin : endMargin;
+
+      const updateStart = isHorizontal ? onMarginLeftChange : onMarginTopChange;
+      const updateEnd = isHorizontal ? onMarginRightChange : onMarginBottomChange;
 
       const onMove = (ev: MouseEvent) => {
-        const diff = ev.clientX - startX;
+        const pointer = isHorizontal ? ev.clientX : ev.clientY;
+        const diff = pointer - startPointer;
         let newMargin: number;
-        if (which === 'left') {
-          newMargin = Math.max(MIN_MARGIN, Math.min(length - marginRight - 100, startMargin + diff));
-          onMarginLeftChange?.(newMargin);
+
+        if (which === 'start') {
+          newMargin = Math.max(MIN_MARGIN, Math.min(length - endMargin - MIN_CONTENT_SPAN, startValue + diff));
+          updateStart?.(newMargin);
         } else {
-          newMargin = Math.max(MIN_MARGIN, Math.min(length - marginLeft - 100, startMargin - diff));
-          onMarginRightChange?.(newMargin);
+          newMargin = Math.max(MIN_MARGIN, Math.min(length - startMargin - MIN_CONTENT_SPAN, startValue - diff));
+          updateEnd?.(newMargin);
         }
-        // Tooltip
+
         const cm = (newMargin / CM_PX).toFixed(1);
         setTooltipValue(parseFloat(cm));
-        setTooltipX(ev.clientX - rect.left);
+        setTooltipPos({ x: ev.clientX - rect.left, y: ev.clientY - rect.top });
       };
 
       const onUp = () => {
@@ -242,24 +293,30 @@ export default function EditorRuler({
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
     },
-    [isHorizontal, marginLeft, marginRight, length, getHandleAtX, onMarginLeftChange, onMarginRightChange],
+    [isHorizontal, startMargin, endMargin, length, getHandleAtCursor, onMarginLeftChange, onMarginRightChange, onMarginTopChange, onMarginBottomChange],
   );
 
   // Double-click to reset margins
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent) => {
-      if (!isHorizontal) return;
-      const which = getHandleAtX(e.clientX);
-      if (which === 'left') onMarginLeftChange?.(64);
-      if (which === 'right') onMarginRightChange?.(64);
+      const which = getHandleAtCursor(e.clientX, e.clientY);
+      if (!which) return;
+
+      if (isHorizontal) {
+        if (which === 'start') onMarginLeftChange?.(DEFAULT_HORIZONTAL_MARGIN);
+        if (which === 'end') onMarginRightChange?.(DEFAULT_HORIZONTAL_MARGIN);
+      } else {
+        if (which === 'start') onMarginTopChange?.(DEFAULT_VERTICAL_MARGIN);
+        if (which === 'end') onMarginBottomChange?.(DEFAULT_VERTICAL_MARGIN);
+      }
     },
-    [isHorizontal, getHandleAtX, onMarginLeftChange, onMarginRightChange],
+    [isHorizontal, getHandleAtCursor, onMarginLeftChange, onMarginRightChange, onMarginTopChange, onMarginBottomChange],
   );
 
-  const cursor = isHorizontal
-    ? hoveredHandle || dragging
+  const cursor = hoveredHandle || dragging
+    ? isHorizontal
       ? 'col-resize'
-      : 'default'
+      : 'row-resize'
     : 'default';
 
   return (
@@ -284,11 +341,19 @@ export default function EditorRuler({
           height: isHorizontal ? THICKNESS : length,
         }}
       />
-      {/* Tooltip */}
-      {tooltipValue !== null && isHorizontal && (
+      {tooltipValue !== null && (
         <div
           className="absolute -top-7 px-1.5 py-0.5 rounded text-[10px] font-medium bg-foreground text-background shadow-md pointer-events-none whitespace-nowrap z-30"
-          style={{ left: tooltipX, transform: 'translateX(-50%)' }}
+          style={
+            isHorizontal
+              ? { left: tooltipPos.x, transform: 'translateX(-50%)' }
+              : {
+                  left: '100%',
+                  top: tooltipPos.y,
+                  marginLeft: 6,
+                  transform: 'translateY(-50%)',
+                }
+          }
         >
           {tooltipValue} cm
         </div>

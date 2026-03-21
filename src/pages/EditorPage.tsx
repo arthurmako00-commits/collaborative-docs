@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -21,34 +21,35 @@ import CharacterCount from '@tiptap/extension-character-count';
 import { ArrowLeft, Check, FileText } from 'lucide-react';
 import EditorToolbar from '@/components/EditorToolbar';
 import EditorRuler from '@/components/EditorRuler';
+import EditorPageSheet, { PageMargins } from '@/components/EditorPageSheet';
 import { getDocument, updateDocument } from '@/lib/documents';
 
 const PAGE_WIDTH = 816;
 const PAGE_HEIGHT = 1056;
 const PAGE_GAP = 32;
 const DEFAULT_MARGIN = { top: 72, bottom: 72, left: 64, right: 64 };
+const MIN_MARGIN = 10;
+const MIN_CONTENT_WIDTH = 220;
+const MIN_CONTENT_HEIGHT = 220;
 
-interface PageMargins {
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
-}
+const getUsableHeight = (margins: PageMargins) =>
+  Math.max(MIN_CONTENT_HEIGHT, PAGE_HEIGHT - margins.top - margins.bottom);
 
 export default function EditorPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [doc, setDoc] = useState(() => (id ? getDocument(id) : null));
+  const doc = useMemo(() => (id ? getDocument(id) : null), [id]);
   const [title, setTitle] = useState(doc?.title || '');
   const [saved, setSaved] = useState(true);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+  const [previewHtml, setPreviewHtml] = useState(doc?.content || '');
 
   const [pageCount, setPageCount] = useState(1);
   const [activePage, setActivePage] = useState(0);
   const [pageMargins, setPageMargins] = useState<PageMargins[]>([{ ...DEFAULT_MARGIN }]);
 
-  const editorWrapRef = useRef<HTMLDivElement>(null);
   const pagesContainerRef = useRef<HTMLDivElement>(null);
+  const activePageViewportRef = useRef<HTMLDivElement>(null);
 
   const editor = useEditor({
     extensions: [
@@ -73,6 +74,7 @@ export default function EditorPage() {
     content: doc?.content || '',
     onUpdate: ({ editor: ed }) => {
       setSaved(false);
+      setPreviewHtml(ed.getHTML());
       clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => {
         if (id) {
@@ -84,6 +86,15 @@ export default function EditorPage() {
     },
   });
 
+  useEffect(() => {
+    setTitle(doc?.title || '');
+    setPreviewHtml(doc?.content || '');
+  }, [doc]);
+
+  useEffect(() => {
+    return () => clearTimeout(saveTimer.current);
+  }, []);
+
   // Ensure margins array covers all pages
   const ensureMargins = useCallback((count: number) => {
     setPageMargins(prev => {
@@ -94,29 +105,62 @@ export default function EditorPage() {
     });
   }, []);
 
-  // Calculate page count based on content height
+  const usableHeights = useMemo(
+    () => Array.from({ length: pageCount }, (_, i) => getUsableHeight(pageMargins[i] || DEFAULT_MARGIN)),
+    [pageCount, pageMargins],
+  );
+
+  const pageOffsets = useMemo(() => {
+    const offsets: number[] = [];
+    let running = 0;
+    for (let i = 0; i < pageCount; i += 1) {
+      offsets.push(running);
+      running += usableHeights[i] || getUsableHeight(DEFAULT_MARGIN);
+    }
+    return offsets;
+  }, [pageCount, usableHeights]);
+
+  const resolvePageCount = useCallback(
+    (contentHeight: number) => {
+      let capacity = 0;
+      let count = 0;
+      const requiredHeight = Math.max(1, contentHeight);
+
+      while (capacity < requiredHeight && count < 200) {
+        const margins = pageMargins[count] || DEFAULT_MARGIN;
+        capacity += getUsableHeight(margins);
+        count += 1;
+      }
+
+      return Math.max(1, count);
+    },
+    [pageMargins],
+  );
+
+  const measurePagination = useCallback(() => {
+    if (!editor) return;
+    const contentHeight = Math.max(editor.view.dom.scrollHeight, getUsableHeight(pageMargins[0] || DEFAULT_MARGIN));
+    const count = resolvePageCount(contentHeight);
+    setPageCount(prev => (prev === count ? prev : count));
+    ensureMargins(count);
+    setActivePage(prev => Math.min(prev, count - 1));
+  }, [editor, pageMargins, resolvePageCount, ensureMargins]);
+
   useEffect(() => {
-    if (!editorWrapRef.current || !editor) return;
+    if (!editor) return;
+    measurePagination();
 
-    const measure = () => {
-      const el = editorWrapRef.current;
-      if (!el) return;
-      const usable = PAGE_HEIGHT - DEFAULT_MARGIN.top - DEFAULT_MARGIN.bottom;
-      const count = Math.max(1, Math.ceil(el.scrollHeight / usable));
-      setPageCount(count);
-      ensureMargins(count);
-    };
-
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(editorWrapRef.current);
-    editor.on('update', measure);
+    const ro = new ResizeObserver(measurePagination);
+    ro.observe(editor.view.dom);
+    editor.on('update', measurePagination);
+    window.addEventListener('resize', measurePagination);
 
     return () => {
       ro.disconnect();
-      editor.off('update', measure);
+      editor.off('update', measurePagination);
+      window.removeEventListener('resize', measurePagination);
     };
-  }, [editor, ensureMargins]);
+  }, [editor, measurePagination]);
 
   // Track active page from cursor
   useEffect(() => {
@@ -124,20 +168,38 @@ export default function EditorPage() {
     const handleSel = () => {
       try {
         const coords = editor.view.coordsAtPos(editor.view.state.selection.from);
-        const container = pagesContainerRef.current;
-        if (!container || !coords) return;
-        const rect = container.getBoundingClientRect();
-        const relY = coords.top - rect.top + container.scrollTop;
-        const pageSlot = PAGE_HEIGHT + PAGE_GAP;
-        const page = Math.floor(relY / pageSlot);
-        setActivePage(Math.max(0, Math.min(page, pageCount - 1)));
+        const viewport = activePageViewportRef.current;
+        if (!viewport) return;
+
+        const rect = viewport.getBoundingClientRect();
+        const localY = coords.top - rect.top;
+        const logicalY = Math.max(0, (pageOffsets[activePage] || 0) + localY);
+
+        let nextPage = pageCount - 1;
+        for (let i = 0; i < pageCount; i += 1) {
+          const start = pageOffsets[i] || 0;
+          const end = start + (usableHeights[i] || getUsableHeight(DEFAULT_MARGIN));
+          if (logicalY >= start && logicalY < end) {
+            nextPage = i;
+            break;
+          }
+        }
+
+        setActivePage(prev => (prev === nextPage ? prev : nextPage));
       } catch {
         // coords might fail if editor not focused
       }
     };
     editor.on('selectionUpdate', handleSel);
     return () => { editor.off('selectionUpdate', handleSel); };
-  }, [editor, pageCount]);
+  }, [editor, activePage, pageCount, pageOffsets, usableHeights]);
+
+  useEffect(() => {
+    const container = pagesContainerRef.current;
+    if (!container) return;
+    const page = container.querySelector<HTMLElement>(`[data-page-index="${activePage}"]`);
+    page?.scrollIntoView({ block: 'nearest' });
+  }, [activePage]);
 
   // Row resize handles for tables
   useEffect(() => {
@@ -197,22 +259,50 @@ export default function EditorPage() {
   const wordCount = editor?.storage.characterCount?.words() ?? 0;
   const charCount = editor?.storage.characterCount?.characters() ?? 0;
   const activeMargins = pageMargins[activePage] || DEFAULT_MARGIN;
-  const usableHeight = PAGE_HEIGHT - activeMargins.top - activeMargins.bottom;
 
-  const handleMarginLeftChange = (px: number) => {
+  const updateActiveMargins = useCallback((updater: (current: PageMargins) => PageMargins) => {
     setPageMargins(prev => {
       const next = [...prev];
-      next[activePage] = { ...next[activePage], left: px };
+      const current = next[activePage] || { ...DEFAULT_MARGIN };
+      next[activePage] = updater(current);
       return next;
     });
-  };
-  const handleMarginRightChange = (px: number) => {
-    setPageMargins(prev => {
-      const next = [...prev];
-      next[activePage] = { ...next[activePage], right: px };
-      return next;
+  }, [activePage]);
+
+  const handleMarginLeftChange = useCallback((px: number) => {
+    updateActiveMargins(current => {
+      const max = PAGE_WIDTH - current.right - MIN_CONTENT_WIDTH;
+      return { ...current, left: Math.max(MIN_MARGIN, Math.min(max, px)) };
     });
-  };
+  }, [updateActiveMargins]);
+
+  const handleMarginRightChange = useCallback((px: number) => {
+    updateActiveMargins(current => {
+      const max = PAGE_WIDTH - current.left - MIN_CONTENT_WIDTH;
+      return { ...current, right: Math.max(MIN_MARGIN, Math.min(max, px)) };
+    });
+  }, [updateActiveMargins]);
+
+  const handleMarginTopChange = useCallback((px: number) => {
+    updateActiveMargins(current => {
+      const max = PAGE_HEIGHT - current.bottom - MIN_CONTENT_HEIGHT;
+      return { ...current, top: Math.max(MIN_MARGIN, Math.min(max, px)) };
+    });
+  }, [updateActiveMargins]);
+
+  const handleMarginBottomChange = useCallback((px: number) => {
+    updateActiveMargins(current => {
+      const max = PAGE_HEIGHT - current.top - MIN_CONTENT_HEIGHT;
+      return { ...current, bottom: Math.max(MIN_MARGIN, Math.min(max, px)) };
+    });
+  }, [updateActiveMargins]);
+
+  const handleActivatePage = useCallback((index: number) => {
+    setActivePage(index);
+    requestAnimationFrame(() => {
+      editor?.commands.focus();
+    });
+  }, [editor]);
 
   return (
     <div className="min-h-screen bg-muted/30 flex flex-col">
@@ -272,70 +362,36 @@ export default function EditorPage() {
           <div className="flex items-start">
             {/* Vertical ruler */}
             <div className="shrink-0 mr-1 sticky top-8">
-              <EditorRuler orientation="vertical" length={PAGE_HEIGHT} />
+              <EditorRuler
+                orientation="vertical"
+                length={PAGE_HEIGHT}
+                marginTop={activeMargins.top}
+                marginBottom={activeMargins.bottom}
+                onMarginTopChange={handleMarginTopChange}
+                onMarginBottomChange={handleMarginBottomChange}
+              />
             </div>
 
             {/* Pages stack */}
             <div className="flex flex-col" style={{ gap: PAGE_GAP }}>
               {Array.from({ length: pageCount }, (_, i) => {
                 const margins = pageMargins[i] || DEFAULT_MARGIN;
-                const isActive = i === activePage;
-                const contentOffset = i * usableHeight;
+                const contentOffset = pageOffsets[i] || 0;
 
                 return (
-                  <div
+                  <EditorPageSheet
                     key={i}
-                    onClick={() => setActivePage(i)}
-                    className={`relative rounded-sm transition-shadow duration-200 ${
-                      isActive
-                        ? 'ring-2 ring-primary/30 shadow-[0_2px_8px_hsl(var(--doc-shadow)/0.4),0_8px_24px_hsl(var(--doc-shadow)/0.2)]'
-                        : 'shadow-[0_1px_3px_hsl(var(--doc-shadow)/0.25),0_4px_12px_hsl(var(--doc-shadow)/0.1)]'
-                    }`}
-                    style={{
-                      width: PAGE_WIDTH,
-                      height: PAGE_HEIGHT,
-                      background: 'hsl(var(--card))',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {/* Page number */}
-                    <div className="absolute bottom-3 right-3 text-[9px] text-muted-foreground/40 font-medium pointer-events-none select-none z-10 tabular-nums">
-                      {i + 1}
-                    </div>
-
-                    {/* Content container with margins */}
-                    <div
-                      style={{
-                        paddingTop: margins.top,
-                        paddingBottom: margins.bottom,
-                        paddingLeft: margins.left,
-                        paddingRight: margins.right,
-                        height: PAGE_HEIGHT,
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {i === 0 ? (
-                        /* First page: actual editable content */
-                        <div ref={editorWrapRef}>
-                          <EditorContent editor={editor} className="tiptap" />
-                        </div>
-                      ) : (
-                        /* Subsequent pages: clipped view of content */
-                        <div
-                          style={{
-                            height: usableHeight,
-                            overflow: 'hidden',
-                          }}
-                        >
-                          <div style={{ marginTop: -contentOffset }}>
-                            <div ref={i === 0 ? editorWrapRef : undefined}>
-                              <EditorContent editor={editor} className="tiptap" />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                    index={i}
+                    isActive={i === activePage}
+                    pageWidth={PAGE_WIDTH}
+                    pageHeight={PAGE_HEIGHT}
+                    margins={margins}
+                    contentOffset={contentOffset}
+                    previewHtml={previewHtml}
+                    editor={editor}
+                    onActivate={handleActivatePage}
+                    activeViewportRef={i === activePage ? activePageViewportRef : undefined}
+                  />
                 );
               })}
             </div>
