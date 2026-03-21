@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -20,6 +20,7 @@ import TaskItem from '@tiptap/extension-task-item';
 import CharacterCount from '@tiptap/extension-character-count';
 import { ArrowLeft, Check, FileText } from 'lucide-react';
 import EditorToolbar from '@/components/EditorToolbar';
+import EditorRuler from '@/components/EditorRuler';
 import { getDocument, updateDocument } from '@/lib/documents';
 
 export default function EditorPage() {
@@ -188,12 +189,26 @@ export default function EditorPage() {
         <EditorToolbar editor={editor} />
       </header>
 
-      {/* Editor area */}
+      {/* Horizontal ruler */}
+      <div className="flex justify-center bg-background">
+        <div className="w-full max-w-[816px] relative">
+          <EditorRuler orientation="horizontal" length={816} />
+        </div>
+      </div>
+
+      {/* Editor area with vertical ruler */}
       <div className="flex-1 flex justify-center py-8 px-4">
-        <div
-          className="w-full max-w-[816px] min-h-[1056px] bg-card shadow-[0_1px_3px_hsl(var(--doc-shadow)/0.3),0_4px_12px_hsl(var(--doc-shadow)/0.15)] rounded-sm px-16 py-12 animate-scale-in"
-        >
-          <EditorContent editor={editor} className="tiptap" />
+        <div className="flex items-stretch">
+          {/* Vertical ruler */}
+          <div className="shrink-0 mr-1">
+            <EditorRuler orientation="vertical" length={1056} />
+          </div>
+          <div
+            className="w-full max-w-[816px] min-h-[1056px] bg-card shadow-[0_1px_3px_hsl(var(--doc-shadow)/0.3),0_4px_12px_hsl(var(--doc-shadow)/0.15)] rounded-sm px-16 py-12 animate-scale-in"
+            style={{ width: 816 }}
+          >
+            <EditorContent editor={editor} className="tiptap" />
+          </div>
         </div>
       </div>
 
