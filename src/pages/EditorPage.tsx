@@ -44,8 +44,16 @@ export default function EditorPage() {
       Image,
       Table.configure({ resizable: true }),
       TableRow,
-      TableCell,
-      TableHeader,
+      TableCell.configure({
+        HTMLAttributes: {
+          style: 'min-height: 40px; position: relative;',
+        },
+      }),
+      TableHeader.configure({
+        HTMLAttributes: {
+          style: 'min-height: 40px; position: relative;',
+        },
+      }),
       TaskList,
       TaskItem.configure({ nested: true }),
       CharacterCount,
