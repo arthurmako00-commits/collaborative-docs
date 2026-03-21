@@ -25,24 +25,25 @@ function ToolBtn({ active, onClick, children, title }: { active?: boolean; onCli
 }
 
 export default function EditorToolbar({ editor }: Props) {
-  if (!editor) return null;
-
   const addImage = useCallback(() => {
+    if (!editor) return;
     const url = window.prompt('URL de l\'image :');
     if (url) editor.chain().focus().setImage({ src: url }).run();
   }, [editor]);
 
   const addLink = useCallback(() => {
+    if (!editor) return;
     const url = window.prompt('URL du lien :');
     if (url) editor.chain().focus().setLink({ href: url }).run();
     else editor.chain().focus().unsetLink().run();
   }, [editor]);
 
   const addTable = useCallback(() => {
+    if (!editor) return;
     editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
   }, [editor]);
 
-  const iconSize = 16;
+  if (!editor) return null;
 
   return (
     <div className="flex items-center gap-0.5 px-3 py-1.5 bg-[hsl(var(--toolbar-bg))] border-b border-border/60 flex-wrap sticky top-0 z-10">
