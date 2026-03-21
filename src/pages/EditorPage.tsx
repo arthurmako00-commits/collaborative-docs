@@ -328,7 +328,7 @@ export default function EditorPage() {
           />
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {saved ? (
-              <><Check className="w-3.5 h-3.5 text-green-500" /> Enregistré</>
+                <><Check className="w-3.5 h-3.5 text-primary" /> Enregistré</>
             ) : (
               <span className="animate-pulse">Enregistrement…</span>
             )}
