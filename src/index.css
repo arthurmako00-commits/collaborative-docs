@@ -278,3 +278,54 @@
   background: hsl(var(--accent)) !important;
   color: hsl(var(--accent-foreground)) !important;
 }
+
+/* ===== Print styles ===== */
+@media print {
+  /* Hide everything by default */
+  body * {
+    visibility: hidden;
+  }
+
+  /* Show only the pages container and its children */
+  [data-print-area],
+  [data-print-area] * {
+    visibility: visible;
+  }
+
+  /* Reset layout for print */
+  body, #root, #root > * {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    overflow: visible !important;
+    position: static !important;
+    min-height: auto !important;
+    height: auto !important;
+  }
+
+  /* Hide non-content elements */
+  header, footer, [data-print-hide] {
+    display: none !important;
+  }
+
+  /* Each page = one printed page */
+  [data-page-index] {
+    page-break-after: always;
+    break-after: page;
+    box-shadow: none !important;
+    ring: none !important;
+    outline: none !important;
+    border: none !important;
+    margin: 0 auto !important;
+  }
+
+  [data-page-index]:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  @page {
+    size: A4;
+    margin: 0;
+  }
+}
