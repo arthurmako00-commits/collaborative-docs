@@ -338,7 +338,7 @@ export default function EditorPage() {
       </header>
 
       {/* Horizontal ruler — linked to active page */}
-      <div className="sticky top-[89px] z-10 bg-muted/30 flex justify-center w-full border-b border-border/30">
+      <div data-print-hide className="sticky top-[89px] z-10 bg-muted/30 flex justify-center w-full border-b border-border/30">
         <div style={{ width: PAGE_WIDTH }}>
           <EditorRuler
             orientation="horizontal"
@@ -361,7 +361,7 @@ export default function EditorPage() {
         <div className="flex justify-center py-8 px-4">
           <div className="flex items-start">
             {/* Vertical ruler */}
-            <div className="shrink-0 mr-1 sticky top-8">
+            <div data-print-hide className="shrink-0 mr-1 sticky top-8">
               <EditorRuler
                 orientation="vertical"
                 length={PAGE_HEIGHT}
@@ -373,7 +373,7 @@ export default function EditorPage() {
             </div>
 
             {/* Pages stack */}
-            <div className="flex flex-col" style={{ gap: PAGE_GAP }}>
+            <div data-print-area className="flex flex-col" style={{ gap: PAGE_GAP }}>
               {Array.from({ length: pageCount }, (_, i) => {
                 const margins = pageMargins[i] || DEFAULT_MARGIN;
                 const contentOffset = pageOffsets[i] || 0;
